@@ -1,0 +1,34 @@
+
+name: Basic CI Pipeline
+
+on:
+  push:
+    branches:
+      - dev
+
+  workflow_dispatch:
+
+jobs:
+  basic-job:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Welcome message
+        run: echo "Welcome to GitHub Actions!"
+
+      - name: Display date
+        run: date
+
+      - name: Display runner OS
+        run: echo "Running on Ubuntu Latest"
+
+      - name: Calculator
+        run: |
+          a=100
+          b=50
+          echo "Addition: $((a + b))"
+          echo "Subtraction: $((a - b))"
+          echo "Multiplication: $((a * b))"
+
+      - name: Completion message
+        run: echo "Basic CI Pipeline completed successfully!"
