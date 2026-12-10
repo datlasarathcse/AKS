@@ -25,10 +25,10 @@ jobs:
       - name: Calculator
         run: |
           a=100
-          b=50
+          b=180
           echo "Addition: $((a + b))"
           echo "Subtraction: $((a - b))"
-          echo "Multiplication: $((a * b))"
+        
 
       - name: Completion message
         run: echo "Basic CI Pipeline completed successfully!"
