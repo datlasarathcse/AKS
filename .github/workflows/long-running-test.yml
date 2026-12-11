@@ -1,0 +1,29 @@
+
+name: Long Running Azure Runner Test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  long-running-job:
+    name: Monitor Azure VM Runner
+    runs-on: self-hosted
+
+    steps:
+      - name: Display runner details
+        run: |
+          echo "Job started on Azure VM"
+          hostname
+          whoami
+          date
+
+      - name: Run for 10000 seconds
+        run: |
+          echo "Starting long running job..."
+          sleep 10000
+          echo "Sleep completed successfully!"
+
+      - name: Job completion
+        run: |
+          echo "Job completed!"
+          date
