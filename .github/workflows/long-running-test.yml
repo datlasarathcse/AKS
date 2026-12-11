@@ -17,10 +17,10 @@ jobs:
           whoami
           date
 
-      - name: Run for 10000 seconds
+      - name: Run for 180 seconds
         run: |
           echo "Starting long running job..."
-          sleep 10000
+          sleep 180
           echo "Sleep completed successfully!"
 
       - name: Job completion
