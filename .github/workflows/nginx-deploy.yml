@@ -26,13 +26,25 @@ jobs:
 
       - name: Validate version
         run: |
+          set -euo pipefail
           if [[ ! "$VERSION" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
-            echo "Invalid version"
+            echo "Invalid NGINX version"
             exit 1
           fi
 
-      - name: Update NGINX version
+      - name: Check deployment manifest
         run: |
+          set -euo pipefail
+          echo "Repository location:"
+          pwd
+          echo "Available files:"
+          ls -la
+          echo "Checking manifest:"
+          test -f k8s/deployment.yaml
+
+      - name: Update NGINX image version
+        run: |
+          set -euo pipefail
           sed -i "s|nginx:VERSION|nginx:${VERSION}|g" k8s/deployment.yaml
           cat k8s/deployment.yaml
 
@@ -42,9 +54,10 @@ jobs:
           AKS_CA_B64: ${{ secrets.AKS_CA_B64 }}
           AKS_SA_TOKEN: ${{ secrets.AKS_SA_TOKEN }}
         run: |
-          mkdir -p "$HOME/.kube"
+          set -euo pipefail
 
-          echo "$AKS_CA_B64" | base64 --decode > "$HOME/.kube/ca.crt"
+          mkdir -p "$HOME/.kube"
+          printf '%s' "$AKS_CA_B64" | base64 --decode > "$HOME/.kube/ca.crt"
 
           kubectl config set-cluster aks-cluster \
             --server="$AKS_SERVER" \
@@ -60,17 +73,20 @@ jobs:
 
           kubectl config use-context aks-context
 
-      - name: Verify AKS connection and permissions
+      - name: Verify Kubernetes permissions
         run: |
-          kubectl auth can-i create deployments -n test-git
-          kubectl auth can-i create pods -n test-git
+          set -euo pipefail
+          test "$(kubectl auth can-i create deployments -n test-git)" = "yes"
+          test "$(kubectl auth can-i create pods -n test-git)" = "yes"
 
-      - name: Apply Kubernetes Deployment
+      - name: Deploy NGINX
         run: |
+          set -euo pipefail
           kubectl apply -f k8s/deployment.yaml
 
-      - name: Verify NGINX deployment
+      - name: Verify deployment rollout
         run: |
+          set -euo pipefail
           kubectl rollout status deployment/nginx-deployment \
             -n test-git --timeout=180s
 
