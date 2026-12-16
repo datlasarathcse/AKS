@@ -74,14 +74,103 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Clean accidental whitespace and line endings
+          # Remove accidental whitespace
           AKS_SA_TOKEN="$(printf '%s' "$AKS_SA_TOKEN" | tr -d '[:space:]')"
           AKS_SERVER="$(printf '%s' "$AKS_SERVER" | tr -d '[:space:]')"
           AKS_CA_B64="$(printf '%s' "$AKS_CA_B64" | tr -d '[:space:]')"
 
-          # Remove optional Bearer prefix
-          AKS_SA_TOKEN="${AKS_SA_TOKEN#Bearer}"
-
-          # Check required secrets
+          # Validate required secrets
           if [ -z "$AKS_SA_TOKEN" ]; then
-            echo "ERROR: AKS
+            echo "ERROR: AKS ServiceAccount token is empty"
+            exit 1
+          fi
+
+          if [ -z "$AKS_SERVER" ]; then
+            echo "ERROR: AKS server URL is empty"
+            exit 1
+          fi
+
+          if [ -z "$AKS_CA_B64" ]; then
+            echo "ERROR: AKS CA certificate is empty"
+            exit 1
+          fi
+
+          # Validate JWT format without displaying the token
+          if [[ ! "$AKS_SA_TOKEN" =~ ^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$ ]]; then
+            echo "ERROR: Invalid ServiceAccount token format"
+            exit 1
+          fi
+
+          echo "ServiceAccount token format validated."
+
+          # Create kubeconfig directory
+          mkdir -p "$HOME/.kube"
+
+          # Decode AKS CA certificate
+          printf '%s' "$AKS_CA_B64" | base64 --decode > "$HOME/.kube/ca.crt"
+
+          # Configure cluster
+          kubectl config set-cluster aks-cluster \
+            --server="$AKS_SERVER" \
+            --certificate-authority="$HOME/.kube/ca.crt"
+
+          # Configure ServiceAccount
+          kubectl config set-credentials test-git-user \
+            --token="$AKS_SA_TOKEN"
+
+          # Configure context
+          kubectl config set-context aks-context \
+            --cluster=aks-cluster \
+            --user=test-git-user \
+            --namespace=test-git
+
+          kubectl config use-context aks-context
+
+          echo "AKS credentials configured successfully."
+
+      # Step 6: Verify AKS connection
+      - name: Verify Kubernetes connection
+        run: |
+          set -euo pipefail
+
+          kubectl cluster-info
+
+          echo "Authenticated Kubernetes identity:"
+          kubectl auth whoami
+
+      # Step 7: Verify RBAC permissions
+      - name: Verify Kubernetes permissions
+        run: |
+          set -euo pipefail
+
+          echo "Checking deployment permissions:"
+          kubectl auth can-i create deployments -n test-git
+
+          echo "Checking pod permissions:"
+          kubectl auth can-i create pods -n test-git
+
+          test "$(kubectl auth can-i create deployments -n test-git)" = "yes"
+          test "$(kubectl auth can-i create pods -n test-git)" = "yes"
+
+          echo "Required permissions verified."
+
+      # Step 8: Deploy NGINX
+      - name: Deploy NGINX
+        run: |
+          set -euo pipefail
+
+          kubectl apply -f k8s/deployment.yaml
+
+      # Step 9: Verify deployment rollout
+      - name: Verify deployment rollout
+        run: |
+          set -euo pipefail
+
+          kubectl rollout status deployment/nginx-deployment \
+            -n test-git --timeout=180s
+
+          echo "Deployment details:"
+          kubectl get deployment nginx-deployment -n test-git
+
+          echo "NGINX pods:"
+          kubectl get pods -n test-git -l app=nginx
