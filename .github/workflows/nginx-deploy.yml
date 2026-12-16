@@ -1,4 +1,4 @@
-```yaml
+
 name: NGINX AKS Deployment
 
 on:
