@@ -128,16 +128,19 @@ jobs:
 
           echo "AKS credentials configured successfully."
 
-      # Step 6: Verify AKS connection
+     
+      # Step 6: Verify Kubernetes connection
       - name: Verify Kubernetes connection
         run: |
           set -euo pipefail
 
-          kubectl cluster-info
-
           echo "Authenticated Kubernetes identity:"
           kubectl auth whoami
 
+          echo "Checking access to test-git namespace:"
+          kubectl get pods -n test-git
+
+          echo "AKS connection verified."
       # Step 7: Verify RBAC permissions
       - name: Verify Kubernetes permissions
         run: |
