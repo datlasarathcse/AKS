@@ -1,0 +1,82 @@
+
+name: NGINX AKS Deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Enter NGINX image version"
+        required: true
+        type: string
+        default: "1.27"
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    env:
+      VERSION: ${{ inputs.version }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate version
+        run: |
+          set -e
+          if [[ ! "$VERSION" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+            echo "Invalid NGINX version"
+            exit 1
+          fi
+
+      - name: Update NGINX image version
+        run: |
+          sed -i "s|nginx:VERSION|nginx:${VERSION}|g" k8s/deployment.yaml
+          cat k8s/deployment.yaml
+
+      - name: Configure Kubernetes credentials
+        env:
+          AKS_SERVER: ${{ secrets.AKS_SERVER }}
+          AKS_CA_B64: ${{ secrets.AKS_CA_B64 }}
+          AKS_SA_TOKEN: ${{ secrets.AKS_SA_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          mkdir -p "$HOME/.kube"
+
+          printf '%s' "$AKS_CA_B64" | base64 --decode > "$HOME/.kube/ca.crt"
+
+          kubectl config set-cluster aks-cluster \
+            --server="$AKS_SERVER" \
+            --certificate-authority="$HOME/.kube/ca.crt"
+
+          kubectl config set-credentials test-git-user \
+            --token="$AKS_SA_TOKEN"
+
+          kubectl config set-context aks-context \
+            --cluster=aks-cluster \
+            --user=test-git-user \
+            --namespace=test-git
+
+          kubectl config use-context aks-context
+
+      - name: Verify Kubernetes permissions
+        run: |
+          set -euo pipefail
+
+          test "$(kubectl auth can-i create deployments -n test-git)" = "yes"
+          test "$(kubectl auth can-i create pods -n test-git)" = "yes"
+
+      - name: Deploy NGINX
+        run: |
+          kubectl apply -f k8s/deployment.yaml
+
+      - name: Verify deployment rollout
+        run: |
+          kubectl rollout status deployment/nginx-deployment \
+            -n test-git --timeout=180s
+
+          kubectl get pods -n test-git -l app=nginx
