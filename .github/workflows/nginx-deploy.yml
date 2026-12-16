@@ -1,4 +1,4 @@
-
+```yaml
 name: NGINX AKS Deployment
 
 on:
@@ -27,25 +27,36 @@ jobs:
       - name: Validate version
         run: |
           set -euo pipefail
+
           if [[ ! "$VERSION" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
             echo "Invalid NGINX version"
             exit 1
           fi
 
+          echo "NGINX version: $VERSION"
+
       - name: Check deployment manifest
         run: |
           set -euo pipefail
-          echo "Repository location:"
+
+          echo "Current directory:"
           pwd
-          echo "Available files:"
+
+          echo "Repository files:"
           ls -la
-          echo "Checking manifest:"
+
+          echo "Checking Kubernetes manifest:"
           test -f k8s/deployment.yaml
+
+          echo "Manifest found successfully"
 
       - name: Update NGINX image version
         run: |
           set -euo pipefail
+
           sed -i "s|nginx:VERSION|nginx:${VERSION}|g" k8s/deployment.yaml
+
+          echo "Updated deployment manifest:"
           cat k8s/deployment.yaml
 
       - name: Configure Kubernetes credentials
@@ -56,7 +67,23 @@ jobs:
         run: |
           set -euo pipefail
 
+          # Remove accidental Windows/Linux line endings
+          AKS_SA_TOKEN="$(printf '%s' "$AKS_SA_TOKEN" | tr -d '\r\n')"
+          AKS_SERVER="$(printf '%s' "$AKS_SERVER" | tr -d '\r\n')"
+          AKS_CA_B64="$(printf '%s' "$AKS_CA_B64" | tr -d '\r\n')"
+
+          if [ -z "$AKS_SA_TOKEN" ]; then
+            echo "ServiceAccount token is empty"
+            exit 1
+          fi
+
+          if [ -z "$AKS_SERVER" ] || [ -z "$AKS_CA_B64" ]; then
+            echo "AKS server or CA secret is empty"
+            exit 1
+          fi
+
           mkdir -p "$HOME/.kube"
+
           printf '%s' "$AKS_CA_B64" | base64 --decode > "$HOME/.kube/ca.crt"
 
           kubectl config set-cluster aks-cluster \
@@ -73,21 +100,42 @@ jobs:
 
           kubectl config use-context aks-context
 
+      - name: Verify Kubernetes connection
+        run: |
+          set -euo pipefail
+
+          kubectl cluster-info
+          kubectl auth whoami
+
       - name: Verify Kubernetes permissions
         run: |
           set -euo pipefail
+
+          echo "Checking deployment permissions:"
+          kubectl auth can-i create deployments -n test-git
+
+          echo "Checking pod permissions:"
+          kubectl auth can-i create pods -n test-git
+
           test "$(kubectl auth can-i create deployments -n test-git)" = "yes"
           test "$(kubectl auth can-i create pods -n test-git)" = "yes"
 
       - name: Deploy NGINX
         run: |
           set -euo pipefail
+
           kubectl apply -f k8s/deployment.yaml
 
       - name: Verify deployment rollout
         run: |
           set -euo pipefail
+
           kubectl rollout status deployment/nginx-deployment \
             -n test-git --timeout=180s
 
+          echo "Deployment details:"
+          kubectl get deployment nginx-deployment -n test-git
+
+          echo "NGINX pods:"
           kubectl get pods -n test-git -l app=nginx
+```
