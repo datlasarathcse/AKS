@@ -1,133 +1,132 @@
-
-name: Python Flask CI-CD Pipeline
+```yaml
+name: Python App CI/CD to AKS
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Docker image version (example: 1.0.0)"
+        description: "Docker image version (example: 1.0.1)"
         required: true
-        default: "1.0.0"
+        default: "1.0.1"
         type: string
 
 permissions:
   contents: read
 
+env:
+  VERSION: ${{ github.event.inputs.version }}
+
 jobs:
 
   # ==========================================
-  # STAGE 1: BUILD AND APPLICATION VALIDATION
+  # STAGE 1: BUILD AND TEST ARM64 DOCKER IMAGE
   # ==========================================
   build:
-    name: Build and Validate Python Application
+    name: 1. Build and Test ARM64 Image
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-
-    outputs:
-      version: ${{ steps.version.outputs.value }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Validate image version
-        id: version
-        shell: bash
-        env:
-          VERSION_INPUT: ${{ inputs.version }}
         run: |
-          set -e
-
-          if [[ ! "$VERSION_INPUT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Invalid version: $VERSION_INPUT"
-            echo "Expected format: 1.0.0"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid version: $VERSION"
+            echo "Use semantic version format: x.y.z"
             exit 1
           fi
 
-          echo "value=$VERSION_INPUT" >> "$GITHUB_OUTPUT"
-          echo "Validated version: $VERSION_INPUT"
+          echo "Image version: $VERSION"
 
       - name: Validate application files
         run: |
-          set -e
-
           test -f sample-python-app/Dockerfile
           test -f sample-python-app/requirements.txt
           test -f sample-python-app/src/app.py
           test -d sample-python-app/src/templates
           test -d sample-python-app/src/static
 
-          echo "Application files validated successfully"
+          echo "All application files are present."
 
-      - name: Display Dockerfile and dependencies
+      - name: Display Dockerfile and requirements
         run: |
-          echo "----- Dockerfile -----"
+          echo "========== Dockerfile =========="
           cat sample-python-app/Dockerfile
 
-          echo "----- Requirements -----"
+          echo "========== Requirements =========="
           cat sample-python-app/requirements.txt
 
-      - name: Build Docker image
+      - name: Set up QEMU for ARM64 emulation
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build ARM64 Docker image
         run: |
-          docker build \
-            -t sample-python-app:${{ steps.version.outputs.value }} \
+          docker buildx build \
+            --platform linux/arm64 \
+            --load \
+            -t sample-python-app:${VERSION} \
             -f sample-python-app/Dockerfile \
             sample-python-app
 
-          docker images
+      - name: Verify image architecture
+        run: |
+          docker image inspect sample-python-app:${VERSION} \
+            --format 'Architecture: {{.Architecture}} | OS: {{.Os}}'
 
-      - name: Start application container
+          ARCH=$(docker image inspect sample-python-app:${VERSION} \
+            --format '{{.Architecture}}')
+
+          test "$ARCH" = "arm64"
+
+      - name: Run application container
         run: |
           docker run -d \
             --name python-app-test \
             -p 5001:5001 \
-            sample-python-app:${{ steps.version.outputs.value }}
-
-      - name: Validate application endpoints
-        shell: bash
-        run: |
-          set -e
+            sample-python-app:${VERSION}
 
           for i in {1..30}; do
-            if curl -fsS http://localhost:5001/ > /tmp/home.json; then
+            if curl -fsS http://localhost:5001/ping; then
+              echo "Application is responding."
               break
             fi
 
-            echo "Waiting for Python application..."
+            if [ "$i" -eq 30 ]; then
+              echo "Application did not become ready."
+              docker logs python-app-test
+              exit 1
+            fi
+
             sleep 2
           done
 
-          curl -fsS http://localhost:5001/ > /tmp/home.json
-          curl -fsS http://localhost:5001/ping > /tmp/ping.json
-
-          echo "----- Home endpoint -----"
-          cat /tmp/home.json
-
-          echo ""
-          echo "----- Ping endpoint -----"
-          cat /tmp/ping.json
-
-          grep -q "Hello World" /tmp/home.json
-          grep -q "pong!" /tmp/ping.json
-
-          echo ""
-          echo "Application endpoint validation successful"
-
-      - name: Display container logs
-        if: always()
-        run: docker logs python-app-test || true
-
-      - name: Stop test container
-        if: always()
-        run: docker rm -f python-app-test || true
-
-      - name: Save validated Docker image
+      - name: Test application endpoints
         run: |
-          docker save \
-            sample-python-app:${{ steps.version.outputs.value }} \
+          echo "========== Testing / =========="
+          curl -fsS http://localhost:5001/ | tee /tmp/root-response.json
+          grep -qi "Hello World" /tmp/root-response.json
+
+          echo
+          echo "========== Testing /ping =========="
+          curl -fsS http://localhost:5001/ping | tee /tmp/ping-response.json
+          grep -q "pong" /tmp/ping-response.json
+
+          echo
+          echo "Application endpoint tests passed."
+
+      - name: Stop test container and save image
+        run: |
+          docker logs python-app-test
+          docker rm -f python-app-test
+
+          docker save sample-python-app:${VERSION} \
             -o python-image.tar
 
-      - name: Upload Docker image artifact
+      - name: Upload tested Docker image
         uses: actions/upload-artifact@v4
         with:
           name: python-image
@@ -135,22 +134,22 @@ jobs:
           retention-days: 1
 
   # ==========================================
-  # STAGE 2: DOCKER HUB PUSH
+  # STAGE 2: PUSH IMAGE TO DOCKER HUB
   # ==========================================
   push:
-    name: Push Image to Docker Hub
+    name: 2. Push Image to Docker Hub
     runs-on: ubuntu-latest
     needs: build
-    timeout-minutes: 15
 
     steps:
-      - name: Download validated Docker image
+      - name: Download tested Docker image
         uses: actions/download-artifact@v4
         with:
           name: python-image
 
       - name: Load Docker image
-        run: docker load -i python-image.tar
+        run: |
+          docker load -i python-image.tar
 
       - name: Login to Docker Hub
         uses: docker/login-action@v3
@@ -159,151 +158,124 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Tag Docker image
-        env:
-          VERSION: ${{ needs.build.outputs.version }}
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
         run: |
-          set -e
-
           docker tag \
-            sample-python-app:$VERSION \
-            $DOCKERHUB_USERNAME/sample-python-app:$VERSION
+            sample-python-app:${VERSION} \
+            sarath577/sample-python-app:${VERSION}
 
-          docker images
-
-      - name: Push Docker image
-        env:
-          VERSION: ${{ needs.build.outputs.version }}
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      - name: Push ARM64 image to Docker Hub
         run: |
-          set -e
+          docker push sarath577/sample-python-app:${VERSION}
 
-          docker push \
-            $DOCKERHUB_USERNAME/sample-python-app:$VERSION
-
-          echo "Docker image pushed successfully"
+          echo "Successfully pushed:"
+          echo "sarath577/sample-python-app:${VERSION}"
 
   # ==========================================
-  # STAGE 3: AKS AUTHENTICATION AND RBAC
+  # STAGE 3: VALIDATE AKS AUTHENTICATION/RBAC
   # ==========================================
   aks-validation:
-    name: AKS Authentication and RBAC Validation
+    name: 3. Validate AKS and RBAC
     runs-on: ubuntu-latest
     needs: push
-    timeout-minutes: 10
 
     steps:
-      - name: Setup kubectl
+      - name: Install kubectl
         uses: azure/setup-kubectl@v4
-        with:
-          version: latest
 
       - name: Configure AKS kubeconfig
-        shell: bash
         env:
           AKS_SERVER: ${{ secrets.AKS_SERVER }}
           AKS_CA_B64: ${{ secrets.AKS_CA_B64 }}
           AKS_SA_TOKEN: ${{ secrets.AKS_SA_TOKEN }}
         run: |
-          set -e
+          mkdir -p ~/.kube
 
-          mkdir -p "$HOME/.kube"
-
-          echo "$AKS_CA_B64" | base64 -d > "$HOME/.kube/aks-ca.crt"
+          printf '%s' "$AKS_CA_B64" | base64 --decode \
+            > "$RUNNER_TEMP/aks-ca.crt"
 
           kubectl config set-cluster aks-cluster \
             --server="$AKS_SERVER" \
-            --certificate-authority="$HOME/.kube/aks-ca.crt" \
+            --certificate-authority="$RUNNER_TEMP/aks-ca.crt" \
             --embed-certs=true
 
-          kubectl config set-credentials github-actions-user \
+          kubectl config set-credentials test-git-user \
             --token="$AKS_SA_TOKEN"
 
           kubectl config set-context aks-context \
             --cluster=aks-cluster \
-            --user=github-actions-user \
+            --user=test-git-user \
             --namespace=test-git
 
           kubectl config use-context aks-context
 
-      - name: Validate AKS identity
+      - name: Verify AKS identity
         run: |
           kubectl auth whoami
 
-      - name: Validate namespace resource access
+      - name: Verify namespace access
         run: |
-          echo "Checking existing pods"
           kubectl get pods -n test-git
-
-          echo "Checking existing deployments"
           kubectl get deployments -n test-git
+          kubectl get services -n test-git
 
-          echo "Namespace resource access validated"
-
-      - name: Validate deployment permissions
-        shell: bash
+      - name: Verify required RBAC permissions
         run: |
-          set -e
+          kubectl auth can-i create deployments -n test-git
+          kubectl auth can-i patch deployments -n test-git
+          kubectl auth can-i get deployments -n test-git
+          kubectl auth can-i watch deployments -n test-git
+          kubectl auth can-i create services -n test-git
+          kubectl auth can-i patch services -n test-git
 
           test "$(kubectl auth can-i create deployments -n test-git)" = "yes"
           test "$(kubectl auth can-i patch deployments -n test-git)" = "yes"
+          test "$(kubectl auth can-i get deployments -n test-git)" = "yes"
+          test "$(kubectl auth can-i watch deployments -n test-git)" = "yes"
           test "$(kubectl auth can-i create services -n test-git)" = "yes"
           test "$(kubectl auth can-i patch services -n test-git)" = "yes"
 
-          echo "Deployment and Service permissions validated"
+          echo "AKS RBAC validation passed."
 
   # ==========================================
-  # STAGE 4: DEPLOY AND VERIFY ON AKS
+  # STAGE 4: DEPLOY APPLICATION TO AKS
   # ==========================================
   deploy:
-    name: Deploy Python Application to AKS
+    name: 4. Deploy Python App to AKS
     runs-on: ubuntu-latest
     needs: [build, push, aks-validation]
-    timeout-minutes: 10
 
     steps:
-      - name: Setup kubectl
+      - name: Install kubectl
         uses: azure/setup-kubectl@v4
-        with:
-          version: latest
 
       - name: Configure AKS kubeconfig
-        shell: bash
         env:
           AKS_SERVER: ${{ secrets.AKS_SERVER }}
           AKS_CA_B64: ${{ secrets.AKS_CA_B64 }}
           AKS_SA_TOKEN: ${{ secrets.AKS_SA_TOKEN }}
         run: |
-          set -e
+          mkdir -p ~/.kube
 
-          mkdir -p "$HOME/.kube"
-
-          echo "$AKS_CA_B64" | base64 -d > "$HOME/.kube/aks-ca.crt"
+          printf '%s' "$AKS_CA_B64" | base64 --decode \
+            > "$RUNNER_TEMP/aks-ca.crt"
 
           kubectl config set-cluster aks-cluster \
             --server="$AKS_SERVER" \
-            --certificate-authority="$HOME/.kube/aks-ca.crt" \
+            --certificate-authority="$RUNNER_TEMP/aks-ca.crt" \
             --embed-certs=true
 
-          kubectl config set-credentials github-actions-user \
+          kubectl config set-credentials test-git-user \
             --token="$AKS_SA_TOKEN"
 
           kubectl config set-context aks-context \
             --cluster=aks-cluster \
-            --user=github-actions-user \
+            --user=test-git-user \
             --namespace=test-git
 
           kubectl config use-context aks-context
 
       - name: Deploy Python application
-        env:
-          VERSION: ${{ needs.build.outputs.version }}
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
         run: |
-          set -e
-
-          IMAGE="$DOCKERHUB_USERNAME/sample-python-app:$VERSION"
-
           cat <<EOF | kubectl apply -f -
           apiVersion: apps/v1
           kind: Deployment
@@ -320,24 +292,29 @@ jobs:
                 labels:
                   app: sample-python-app
               spec:
+                nodeSelector:
+                  kubernetes.io/arch: arm64
                 containers:
                   - name: python-app
-                    image: $IMAGE
+                    image: sarath577/sample-python-app:${VERSION}
                     imagePullPolicy: Always
                     ports:
                       - containerPort: 5001
+                    env:
+                      - name: PORT
+                        value: "5001"
                     readinessProbe:
                       httpGet:
                         path: /ping
                         port: 5001
-                      initialDelaySeconds: 5
-                      periodSeconds: 10
+                      initialDelaySeconds: 10
+                      periodSeconds: 5
                     livenessProbe:
                       httpGet:
                         path: /ping
                         port: 5001
-                      initialDelaySeconds: 15
-                      periodSeconds: 20
+                      initialDelaySeconds: 20
+                      periodSeconds: 10
           ---
           apiVersion: v1
           kind: Service
@@ -349,31 +326,37 @@ jobs:
             selector:
               app: sample-python-app
             ports:
-              - port: 5001
+              - name: http
+                port: 5001
                 targetPort: 5001
+                protocol: TCP
           EOF
 
-      - name: Verify deployment rollout
+      - name: Wait for deployment rollout
         run: |
           kubectl rollout status deployment/sample-python-app \
-            -n test-git --timeout=180s
+            -n test-git \
+            --timeout=240s
 
-      - name: Verify application resources
+      - name: Verify deployment
         run: |
-          set -e
+          echo "========== Deployment =========="
+          kubectl get deployment sample-python-app -n test-git -o wide
 
-          echo "----- Deployment -----"
-          kubectl get deployment sample-python-app -n test-git
+          echo
+          echo "========== Pods =========="
+          kubectl get pods -n test-git -l app=sample-python-app -o wide
 
-          echo "----- Pods -----"
-          kubectl get pods -n test-git -l app=sample-python-app
-
-          echo "----- Service -----"
+          echo
+          echo "========== Service =========="
           kubectl get service sample-python-app-service -n test-git
 
-          echo "----- Deployed image -----"
-          kubectl get deployment sample-python-app -n test-git \
+          echo
+          echo "========== Deployed image =========="
+          kubectl get deployment sample-python-app \
+            -n test-git \
             -o jsonpath='{.spec.template.spec.containers[0].image}'
 
-          echo ""
-          echo "Python application deployment successful"
+          echo
+          echo "Python application deployment completed successfully."
+```
