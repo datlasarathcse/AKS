@@ -10,6 +10,9 @@ on:
         default: "1.0.0"
         type: string
 
+permissions:
+  contents: read
+
 jobs:
 
   # ==========================================
@@ -33,6 +36,8 @@ jobs:
         env:
           VERSION_INPUT: ${{ inputs.version }}
         run: |
+          set -e
+
           if [[ ! "$VERSION_INPUT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Invalid version: $VERSION_INPUT"
             echo "Expected format: 1.0.0"
@@ -44,6 +49,8 @@ jobs:
 
       - name: Validate application files
         run: |
+          set -e
+
           test -f sample-python-app/Dockerfile
           test -f sample-python-app/requirements.txt
           test -f sample-python-app/src/app.py
@@ -52,8 +59,13 @@ jobs:
 
           echo "Application files validated successfully"
 
-      - name: Display Dockerfile
-        run: cat sample-python-app/Dockerfile
+      - name: Display Dockerfile and dependencies
+        run: |
+          echo "----- Dockerfile -----"
+          cat sample-python-app/Dockerfile
+
+          echo "----- Requirements -----"
+          cat sample-python-app/requirements.txt
 
       - name: Build Docker image
         run: |
@@ -61,6 +73,8 @@ jobs:
             -t sample-python-app:${{ steps.version.outputs.value }} \
             -f sample-python-app/Dockerfile \
             sample-python-app
+
+          docker images
 
       - name: Start application container
         run: |
@@ -78,7 +92,8 @@ jobs:
             if curl -fsS http://localhost:5001/ > /tmp/home.json; then
               break
             fi
-            echo "Waiting for application..."
+
+            echo "Waiting for Python application..."
             sleep 2
           done
 
@@ -88,12 +103,14 @@ jobs:
           echo "----- Home endpoint -----"
           cat /tmp/home.json
 
+          echo ""
           echo "----- Ping endpoint -----"
           cat /tmp/ping.json
 
           grep -q "Hello World" /tmp/home.json
           grep -q "pong!" /tmp/ping.json
 
+          echo ""
           echo "Application endpoint validation successful"
 
       - name: Display container logs
@@ -146,6 +163,8 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
         run: |
+          set -e
+
           docker tag \
             sample-python-app:$VERSION \
             $DOCKERHUB_USERNAME/sample-python-app:$VERSION
@@ -157,6 +176,8 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
         run: |
+          set -e
+
           docker push \
             $DOCKERHUB_USERNAME/sample-python-app:$VERSION
 
@@ -209,10 +230,15 @@ jobs:
         run: |
           kubectl auth whoami
 
-      - name: Validate namespace access
+      - name: Validate namespace resource access
         run: |
-          kubectl get namespace test-git
+          echo "Checking existing pods"
           kubectl get pods -n test-git
+
+          echo "Checking existing deployments"
+          kubectl get deployments -n test-git
+
+          echo "Namespace resource access validated"
 
       - name: Validate deployment permissions
         shell: bash
@@ -224,7 +250,7 @@ jobs:
           test "$(kubectl auth can-i create services -n test-git)" = "yes"
           test "$(kubectl auth can-i patch services -n test-git)" = "yes"
 
-          echo "AKS RBAC validation successful"
+          echo "Deployment and Service permissions validated"
 
   # ==========================================
   # STAGE 4: DEPLOY AND VERIFY ON AKS
@@ -274,6 +300,8 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
         run: |
+          set -e
+
           IMAGE="$DOCKERHUB_USERNAME/sample-python-app:$VERSION"
 
           cat <<EOF | kubectl apply -f -
@@ -332,6 +360,8 @@ jobs:
 
       - name: Verify application resources
         run: |
+          set -e
+
           echo "----- Deployment -----"
           kubectl get deployment sample-python-app -n test-git
 
