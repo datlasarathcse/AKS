@@ -1,21 +1,23 @@
-FROM python:3.8.0-alpine3.10
-# Python docker images: https://github.com/docker-library/docs/tree/master/python/
 
-USER root
+FROM python:3.11-slim
 
-# Copy the src
+# Application working directory
 WORKDIR /app
-COPY src/ /app/src/
-COPY ./requirements.txt /app
-RUN ls -la /app
 
-# Install python dependencies
-RUN python3 --version
-RUN pip3 install --upgrade pip
-RUN pip3 install --no-cache-dir -r /app/requirements.txt
-RUN pip3 list --format=columns
+# Copy and install dependencies
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
 
-USER 1001
+# Copy application source
+COPY src/ ./src/
 
-# EXPOSE 5001
-ENTRYPOINT ["python3", "/app/src/app.py"]
+# Application configuration
+ENV PORT=5001
+EXPOSE 5001
+
+# Run application as non-root user
+RUN useradd --create-home appuser
+USER appuser
+
+# Start Flask application using Gunicorn
+CMD ["sh", "-c", "gunicorn --bind 0.0.0.0:${PORT} --chdir /app/src app:app"]
