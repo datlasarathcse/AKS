@@ -1,4 +1,3 @@
-```yaml
 name: Python App CI/CD to AKS
 
 on:
@@ -359,4 +358,3 @@ jobs:
 
           echo
           echo "Python application deployment completed successfully."
-```
