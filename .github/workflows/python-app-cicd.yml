@@ -333,7 +333,7 @@ jobs:
         run: |
           kubectl rollout status deployment/sample-python-app \
             -n test-git \
-            --timeout=240s
+            --timeout=600s
 
       - name: Verify deployment
         run: |
