@@ -17,11 +17,12 @@ env:
 
 jobs:
 
+ 
   # ==========================================
-  # STAGE 1: BUILD AND TEST ARM64 DOCKER IMAGE
+  # STAGE 1: BUILD AND TEST AMD64 DOCKER IMAGE
   # ==========================================
   build:
-    name: 1. Build and Test ARM64 Image
+    name: 1. Build and Test AMD64 Image
     runs-on: ubuntu-latest
 
     steps:
@@ -56,16 +57,13 @@ jobs:
           echo "========== Requirements =========="
           cat sample-python-app/requirements.txt
 
-      - name: Set up QEMU for ARM64 emulation
-        uses: docker/setup-qemu-action@v3
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build ARM64 Docker image
+      - name: Build AMD64 Docker image
         run: |
           docker buildx build \
-            --platform linux/arm64 \
+            --platform linux/amd64 \
             --load \
             -t sample-python-app:${VERSION} \
             -f sample-python-app/Dockerfile \
@@ -79,7 +77,7 @@ jobs:
           ARCH=$(docker image inspect sample-python-app:${VERSION} \
             --format '{{.Architecture}}')
 
-          test "$ARCH" = "arm64"
+          test "$ARCH" = "amd64"
 
       - name: Run application container
         run: |
