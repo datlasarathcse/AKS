@@ -26,11 +26,13 @@ jobs:
       NAMESPACE: ${{ inputs.namespace }}
 
     steps:
+      # STEP 1: Install kubectl
       - name: Install kubectl
         uses: azure/setup-kubectl@v4
         with:
           version: latest
 
+      # STEP 2: Configure AKS authentication
       - name: Configure AKS authentication
         env:
           AKS_SERVER: ${{ secrets.AKS_SERVER }}
@@ -39,15 +41,38 @@ jobs:
         run: |
           set -euo pipefail
 
+          echo "========== CONFIGURING AKS =========="
+
+          # Remove accidental whitespace and line breaks
+          TOKEN=$(printf '%s' "$AKS_SA_TOKEN" | tr -d '[:space:]')
+
+          # Validate required credentials without printing secrets
+          if [ -z "$TOKEN" ]; then
+            echo "ERROR: AKS_SA_TOKEN is empty."
+            exit 1
+          fi
+
+          if [[ ! "$TOKEN" =~ ^[^.]+\.[^.]+\.[^.]+$ ]]; then
+            echo "ERROR: AKS_SA_TOKEN is not in valid JWT format."
+            exit 1
+          fi
+
+          if [ -z "$AKS_SERVER" ] || [ -z "$AKS_CA_B64" ]; then
+            echo "ERROR: AKS_SERVER or AKS_CA_B64 is missing."
+            exit 1
+          fi
+
           mkdir -p "$HOME/.kube"
-          echo "$AKS_CA_B64" | base64 -d > "$HOME/.kube/aks-ca.crt"
+
+          printf '%s' "$AKS_CA_B64" | base64 -d \
+            > "$HOME/.kube/aks-ca.crt"
 
           kubectl config set-cluster aks-cluster \
             --server="$AKS_SERVER" \
             --certificate-authority="$HOME/.kube/aks-ca.crt"
 
           kubectl config set-credentials aks-user \
-            --token="$AKS_SA_TOKEN"
+            --token="$TOKEN"
 
           kubectl config set-context aks-context \
             --cluster=aks-cluster \
@@ -56,50 +81,82 @@ jobs:
 
           kubectl config use-context aks-context
 
+          echo "========== AKS CONNECTION TEST =========="
           kubectl cluster-info
 
-      - name: Validate Kubernetes access
+      # STEP 3: Validate RBAC permissions
+      - name: Validate Kubernetes permissions
         run: |
           set -euo pipefail
+
+          echo "========== CHECK RBAC PERMISSIONS =========="
+
           kubectl auth can-i list namespaces
           kubectl auth can-i get deployments -n "$NAMESPACE"
+          kubectl auth can-i list deployments -n "$NAMESPACE"
           kubectl auth can-i get pods -n "$NAMESPACE"
+          kubectl auth can-i list pods -n "$NAMESPACE"
+          kubectl auth can-i list replicasets -n "$NAMESPACE"
 
-      - name: List all Kubernetes namespaces
+      # STEP 4: List all namespaces
+      - name: List Kubernetes namespaces
         run: |
+          set -euo pipefail
+
           echo "========== KUBERNETES NAMESPACES =========="
           kubectl get namespaces
 
-      - name: Check NGINX deployment
+      # STEP 5: Check NGINX deployment
+      - name: Check NGINX deployment details
         run: |
-          echo "========== NGINX DEPLOYMENT DETAILS =========="
+          set -euo pipefail
+
+          echo "========== NGINX DEPLOYMENT =========="
+
           kubectl get deployment "$DEPLOYMENT" \
             -n "$NAMESPACE" -o wide
 
-          echo "========== DEPLOYMENT STATUS =========="
+          echo "========== DEPLOYMENT DESCRIPTION =========="
+
           kubectl describe deployment "$DEPLOYMENT" \
             -n "$NAMESPACE"
 
+      # STEP 6: Check rollout status
       - name: Check NGINX rollout status
         run: |
-          echo "========== ROLLOUT STATUS =========="
+          set -euo pipefail
+
+          echo "========== NGINX ROLLOUT STATUS =========="
+
           kubectl rollout status deployment/"$DEPLOYMENT" \
             -n "$NAMESPACE" \
             --timeout=600s
 
-      - name: Display rollout history
+      # STEP 7: Display rollout history
+      - name: Display NGINX rollout history
         run: |
+          set -euo pipefail
+
           echo "========== ROLLOUT HISTORY =========="
+
           kubectl rollout history deployment/"$DEPLOYMENT" \
             -n "$NAMESPACE"
 
+      # STEP 8: Display latest revision details
       - name: Display latest rollout revision
         run: |
+          set -euo pipefail
+
           echo "========== LATEST REVISION DETAILS =========="
 
           REVISION=$(kubectl get deployment "$DEPLOYMENT" \
             -n "$NAMESPACE" \
             -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}')
+
+          if [ -z "$REVISION" ]; then
+            echo "ERROR: Deployment revision not found."
+            exit 1
+          fi
 
           echo "Current revision: $REVISION"
 
@@ -107,19 +164,37 @@ jobs:
             -n "$NAMESPACE" \
             --revision="$REVISION"
 
-      - name: List NGINX pods and ReplicaSets
+      # STEP 9: Display pods
+      - name: Display NGINX pods
         run: |
-          echo "========== PODS =========="
+          set -euo pipefail
+
+          echo "========== NGINX PODS =========="
+
           kubectl get pods -n "$NAMESPACE" -o wide
 
-          echo "========== REPLICASETS =========="
+      # STEP 10: Display ReplicaSets
+      - name: Display NGINX ReplicaSets
+        run: |
+          set -euo pipefail
+
+          echo "========== NGINX REPLICASETS =========="
+
           kubectl get replicasets -n "$NAMESPACE"
 
+      # STEP 11: Final status
       - name: Final deployment summary
-        if: always()
+        if: success()
         run: |
-          echo "========== FINAL STATUS =========="
-          kubectl get deployment "$DEPLOYMENT" \
-            -n "$NAMESPACE" || true
+          set -euo pipefail
 
-          kubectl get pods -n "$NAMESPACE" -o wide || true
+          echo "========== FINAL DEPLOYMENT STATUS =========="
+
+          kubectl get deployment "$DEPLOYMENT" \
+            -n "$NAMESPACE"
+
+          echo "========== FINAL POD STATUS =========="
+
+          kubectl get pods -n "$NAMESPACE" -o wide
+
+          echo "========== WORKFLOW COMPLETED =========="
