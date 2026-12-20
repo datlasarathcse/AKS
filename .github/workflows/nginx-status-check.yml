@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       deployment:
-        description: "NGINX deployment name"
+        description: "Kubernetes deployment name"
         required: true
-        default: "nginx-deployment"
+        default: "sample-python-app"
       namespace:
         description: "Kubernetes namespace"
         required: true
