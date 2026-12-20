@@ -1,0 +1,125 @@
+
+name: NGINX Kubernetes Status Check
+
+on:
+  workflow_dispatch:
+    inputs:
+      deployment:
+        description: "NGINX deployment name"
+        required: true
+        default: "nginx-deployment"
+      namespace:
+        description: "Kubernetes namespace"
+        required: true
+        default: "test-git"
+
+permissions:
+  contents: read
+
+jobs:
+  nginx-status:
+    name: Check NGINX on AKS
+    runs-on: ubuntu-latest
+
+    env:
+      DEPLOYMENT: ${{ inputs.deployment }}
+      NAMESPACE: ${{ inputs.namespace }}
+
+    steps:
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: latest
+
+      - name: Configure AKS authentication
+        env:
+          AKS_SERVER: ${{ secrets.AKS_SERVER }}
+          AKS_CA_B64: ${{ secrets.AKS_CA_B64 }}
+          AKS_SA_TOKEN: ${{ secrets.AKS_SA_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          mkdir -p "$HOME/.kube"
+          echo "$AKS_CA_B64" | base64 -d > "$HOME/.kube/aks-ca.crt"
+
+          kubectl config set-cluster aks-cluster \
+            --server="$AKS_SERVER" \
+            --certificate-authority="$HOME/.kube/aks-ca.crt"
+
+          kubectl config set-credentials aks-user \
+            --token="$AKS_SA_TOKEN"
+
+          kubectl config set-context aks-context \
+            --cluster=aks-cluster \
+            --user=aks-user \
+            --namespace="$NAMESPACE"
+
+          kubectl config use-context aks-context
+
+          kubectl cluster-info
+
+      - name: Validate Kubernetes access
+        run: |
+          set -euo pipefail
+          kubectl auth can-i list namespaces
+          kubectl auth can-i get deployments -n "$NAMESPACE"
+          kubectl auth can-i get pods -n "$NAMESPACE"
+
+      - name: List all Kubernetes namespaces
+        run: |
+          echo "========== KUBERNETES NAMESPACES =========="
+          kubectl get namespaces
+
+      - name: Check NGINX deployment
+        run: |
+          echo "========== NGINX DEPLOYMENT DETAILS =========="
+          kubectl get deployment "$DEPLOYMENT" \
+            -n "$NAMESPACE" -o wide
+
+          echo "========== DEPLOYMENT STATUS =========="
+          kubectl describe deployment "$DEPLOYMENT" \
+            -n "$NAMESPACE"
+
+      - name: Check NGINX rollout status
+        run: |
+          echo "========== ROLLOUT STATUS =========="
+          kubectl rollout status deployment/"$DEPLOYMENT" \
+            -n "$NAMESPACE" \
+            --timeout=600s
+
+      - name: Display rollout history
+        run: |
+          echo "========== ROLLOUT HISTORY =========="
+          kubectl rollout history deployment/"$DEPLOYMENT" \
+            -n "$NAMESPACE"
+
+      - name: Display latest rollout revision
+        run: |
+          echo "========== LATEST REVISION DETAILS =========="
+
+          REVISION=$(kubectl get deployment "$DEPLOYMENT" \
+            -n "$NAMESPACE" \
+            -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}')
+
+          echo "Current revision: $REVISION"
+
+          kubectl rollout history deployment/"$DEPLOYMENT" \
+            -n "$NAMESPACE" \
+            --revision="$REVISION"
+
+      - name: List NGINX pods and ReplicaSets
+        run: |
+          echo "========== PODS =========="
+          kubectl get pods -n "$NAMESPACE" -o wide
+
+          echo "========== REPLICASETS =========="
+          kubectl get replicasets -n "$NAMESPACE"
+
+      - name: Final deployment summary
+        if: always()
+        run: |
+          echo "========== FINAL STATUS =========="
+          kubectl get deployment "$DEPLOYMENT" \
+            -n "$NAMESPACE" || true
+
+          kubectl get pods -n "$NAMESPACE" -o wide || true
