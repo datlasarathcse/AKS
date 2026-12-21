@@ -1,4 +1,3 @@
-```yaml
 name: Azure Ubuntu VM Monitoring
 
 on:
@@ -269,4 +268,3 @@ jobs:
         run: |
           echo "Azure Ubuntu VM monitoring completed."
           echo "Review the monitoring step for complete results."
-```
