@@ -1,0 +1,228 @@
+name: Ubuntu VM Monitoring and Backup Audit
+
+on:
+  workflow_dispatch:
+
+jobs:
+  vm-monitoring:
+    name: VM Health and Backup Monitoring
+    runs-on: ubuntu-latest
+
+    steps:
+      # ---------------------------------------------
+      # STEP 1: CONNECT TO UBUNTU VM
+      # ---------------------------------------------
+      - name: Install SSH Client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y openssh-client
+
+      # ---------------------------------------------
+      # STEP 2: VM MONITORING
+      # ---------------------------------------------
+      - name: Connect and Execute Monitoring Commands
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+          VM_SSH_PRIVATE_KEY: ${{ secrets.VM_SSH_PRIVATE_KEY }}
+
+        run: |
+          set -euo pipefail
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          printf '%s\n' "$VM_SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+
+          ssh-keyscan -H "$VM_HOST" >> ~/.ssh/known_hosts
+
+          ssh -i ~/.ssh/id_ed25519 \
+            -o BatchMode=yes \
+            "$VM_USER@$VM_HOST" 'bash -s' <<'REMOTE'
+
+          set -euo pipefail
+
+          echo "================================================"
+          echo "          UBUNTU VM MONITORING REPORT"
+          echo "================================================"
+
+          # -----------------------------------------
+          # 1. VM LOGIN DETAILS
+          # -----------------------------------------
+          echo ""
+          echo "========== 1. VM LOGIN DETAILS =========="
+
+          echo "Logged-in user:"
+          whoami
+
+          echo "Hostname:"
+          hostname
+
+          echo "Current date and time:"
+          date
+
+          echo "System uptime:"
+          uptime
+
+          # -----------------------------------------
+          # 2. CRON JOB MONITORING
+          # -----------------------------------------
+          echo ""
+          echo "========== 2. CRON JOB MONITORING =========="
+
+          echo "Root user's scheduled Cron jobs:"
+          crontab -l || echo "No Cron jobs found."
+
+          echo ""
+          echo "Cron service status:"
+          systemctl status cron --no-pager || true
+
+          echo ""
+          echo "Cron service active state:"
+          systemctl is-active cron || true
+
+          # -----------------------------------------
+          # 3. FILESYSTEM MONITORING
+          # -----------------------------------------
+          echo ""
+          echo "========== 3. FILESYSTEM MONITORING =========="
+
+          echo "All mounted filesystem usage:"
+          df -hT
+
+          echo ""
+          echo "Filesystem containing backup lab:"
+          df -hT /root/backup-lab
+
+          # -----------------------------------------
+          # 4. MEMORY MONITORING
+          # -----------------------------------------
+          echo ""
+          echo "========== 4. MEMORY MONITORING =========="
+
+          free -hm
+
+          # -----------------------------------------
+          # 5. CPU AND PROCESS MONITORING
+          # -----------------------------------------
+          echo ""
+          echo "========== 5. CPU AND PROCESS MONITORING =========="
+
+          top -b -n 1 | head -20
+
+          # -----------------------------------------
+          # 6. BACKUP LAB FOLDER SIZE
+          # -----------------------------------------
+          echo ""
+          echo "========== 6. BACKUP LAB SIZE MONITORING =========="
+
+          echo "Complete backup-lab folder size:"
+          du -sh /root/backup-lab
+
+          echo ""
+          echo "Individual folder and file sizes:"
+          du -sh \
+            /root/backup-lab/source \
+            /root/backup-lab/backups \
+            /root/backup-lab/backup.sh
+
+          echo ""
+          echo "Backup directory size:"
+          du -sh /root/backup-lab/backups
+
+          echo ""
+          echo "Backup directory details:"
+          ls -lah /root/backup-lab/backups
+
+          # -----------------------------------------
+          # 7. BACKUP INVENTORY
+          # -----------------------------------------
+          echo ""
+          echo "========== 7. BACKUP INVENTORY =========="
+
+          BACKUP_DIR="/root/backup-lab/backups"
+          INVENTORY="/root/backup-lab/.backup-inventory"
+
+          CURRENT=$(mktemp)
+          DELETED=$(mktemp)
+
+          trap 'rm -f "$CURRENT" "$DELETED"' EXIT
+
+          mkdir -p "$BACKUP_DIR"
+
+          find "$BACKUP_DIR" \
+            -mindepth 1 \
+            -maxdepth 1 \
+            -type d \
+            -printf '%f\n' | sort > "$CURRENT"
+
+          echo "Currently available backup directories:"
+
+          if [ -s "$CURRENT" ]; then
+            cat "$CURRENT"
+          else
+            echo "No backup directories currently available."
+          fi
+
+          echo ""
+          echo "Total available backup directories:"
+          wc -l < "$CURRENT"
+
+          # -----------------------------------------
+          # 8. DELETED BACKUP DETECTION
+          # -----------------------------------------
+          echo ""
+          echo "========== 8. BACKUP DELETION REPORT =========="
+
+          if [ -f "$INVENTORY" ]; then
+
+            sort -o "$INVENTORY" "$INVENTORY"
+
+            comm -23 "$INVENTORY" "$CURRENT" > "$DELETED"
+
+            if [ -s "$DELETED" ]; then
+
+              echo "Deleted backup directories detected:"
+
+              while IFS= read -r backup; do
+                echo "DELETED: $backup"
+              done < "$DELETED"
+
+              echo ""
+              echo "Detection time:"
+              date
+
+            else
+              echo "No deleted backup directories detected."
+            fi
+
+          else
+            echo "Initial backup inventory created."
+            echo "Deletion tracking starts from this run."
+          fi
+
+          # Update inventory after comparison
+          cp "$CURRENT" "$INVENTORY"
+
+          echo ""
+          echo "Backup inventory updated successfully."
+
+          # -----------------------------------------
+          # 9. FINAL STATUS
+          # -----------------------------------------
+          echo ""
+          echo "================================================"
+          echo "          VM MONITORING COMPLETED"
+          echo "================================================"
+
+          REMOTE
+
+      # ---------------------------------------------
+      # STEP 3: WORKFLOW COMPLETION
+      # ---------------------------------------------
+      - name: Monitoring Completion
+        if: success()
+        run: |
+          echo "Ubuntu VM monitoring completed successfully."
+          echo "Check the previous step for the complete report."
