@@ -13,10 +13,10 @@ jobs:
       # ==========================================
       # STEP 1: INSTALL SSH PASSWORD CLIENT
       # ==========================================
-      - name: Install SSH Client
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y openssh-client sshpass
+      # - name: Install SSH Client
+      #   run: |
+      #     sudo apt-get update
+      #     sudo apt-get install -y openssh-client sshpass
 
       # ==========================================
       # STEP 2: CONNECT TO AZURE VM
