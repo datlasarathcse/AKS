@@ -1,0 +1,76 @@
+
+name: Azure OIDC Authentication Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  azure-oidc-test:
+    name: Authenticate to Azure using OIDC
+    runs-on: ubuntu-latest
+
+    steps:
+      # STEP 1: Checkout repository
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # STEP 2: Login to Azure using GitHub OIDC
+      - name: Login to Azure using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # STEP 3: Verify Azure authentication
+      - name: Verify Azure account
+        run: |
+          set -euo pipefail
+
+          echo "========== Azure Account =========="
+
+          az account show \
+            --query "{Subscription:name, SubscriptionId:id, TenantId:tenantId, User:user.name}" \
+            --output table
+
+          echo "Azure OIDC authentication successful."
+
+      # STEP 4: Verify resource group access
+      - name: Verify Azure resource group
+        run: |
+          set -euo pipefail
+
+          az group show \
+            --name Sarath-Lab \
+            --query "{Name:name, Location:location, State:properties.provisioningState}" \
+            --output table
+
+          echo "Resource group access verified."
+
+      # STEP 5: Verify AKS cluster access
+      - name: Verify AKS cluster
+        run: |
+          set -euo pipefail
+
+          az aks show \
+            --resource-group Sarath-Lab \
+            --name Lab2 \
+            --query "{Cluster:name, Location:location, KubernetesVersion:kubernetesVersion, PowerState:powerState.code, ProvisioningState:provisioningState}" \
+            --output table
+
+          echo "AKS resource access verified."
+
+      # STEP 6: Final result
+      - name: OIDC test completed
+        run: |
+          echo "=================================="
+          echo "Azure OIDC TEST PASSED"
+          echo "=================================="
+          echo "GitHub Actions authenticated to Azure."
+          echo "Resource group: Sarath-Lab"
+          echo "AKS cluster: Lab2"
+          echo "No Kubernetes deployment was changed."
