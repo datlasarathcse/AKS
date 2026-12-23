@@ -1,0 +1,85 @@
+
+name: GitHub Events Practice
+
+on:
+  pull_request:
+    types: [opened, closed]
+
+  pull_request_review:
+    types: [submitted]
+
+  push:
+
+  delete:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  pull-request-created:
+    name: PR Created
+    if: github.event_name == 'pull_request' && github.event.action == 'opened'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Display PR details
+        run: |
+          echo "Event: Pull Request Created"
+          echo "PR Number: ${{ github.event.pull_request.number }}"
+          echo "PR Title: ${{ github.event.pull_request.title }}"
+          echo "Author: ${{ github.event.pull_request.user.login }}"
+          echo "Source Branch: ${{ github.event.pull_request.head.ref }}"
+          echo "Target Branch: ${{ github.event.pull_request.base.ref }}"
+
+  pull-request-closed:
+    name: PR Closed
+    if: github.event_name == 'pull_request' && github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Display PR closure details
+        env:
+          MERGED: ${{ github.event.pull_request.merged }}
+        run: |
+          echo "Event: Pull Request Closed"
+          echo "PR Number: ${{ github.event.pull_request.number }}"
+          echo "Merged: $MERGED"
+          if [ "$MERGED" = "true" ]; then
+            echo "Result: PR was merged"
+          else
+            echo "Result: PR was closed without merging"
+          fi
+
+  pull-request-approved:
+    name: PR Approved
+    if: github.event_name == 'pull_request_review' && github.event.review.state == 'approved'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Display approval details
+        run: |
+          echo "Event: Pull Request Approved"
+          echo "PR Number: ${{ github.event.pull_request.number }}"
+          echo "Reviewer: ${{ github.event.review.user.login }}"
+          echo "Review State: ${{ github.event.review.state }}"
+
+  code-pushed:
+    name: Code Pushed
+    if: github.event_name == 'push' && github.event.deleted == false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Display push details
+        run: |
+          echo "Event: Code Push"
+          echo "Branch: ${GITHUB_REF_NAME}"
+          echo "Commit: ${{ github.sha }}"
+          echo "Pushed By: ${{ github.actor }}"
+
+  branch-deleted:
+    name: Branch Deleted
+    if: github.event_name == 'delete' && github.event.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Display deletion details
+        run: |
+          echo "Event: Branch Deleted"
+          echo "Deleted Branch: ${{ github.event.ref }}"
+          echo "Deleted By: ${{ github.actor }}"
