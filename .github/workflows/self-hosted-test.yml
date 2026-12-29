@@ -1,0 +1,33 @@
+name: Self Hosted Runner Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  vm-information:
+    name: Check Ubuntu VM
+    runs-on: [self-hosted, Linux, X64]
+
+    steps:
+      - name: Display runner information
+        run: |
+          echo "===== SELF HOSTED RUNNER ====="
+          echo "Runner Name: $RUNNER_NAME"
+          echo "Hostname: $(hostname)"
+          echo "Username: $(whoami)"
+          echo "Operating System: $(uname -a)"
+          echo "CPU Cores: $(nproc)"
+          echo "Memory:"
+          free -h
+          echo "Disk:"
+          df -h /
+          echo "=============================="
+
+      - name: Test job execution
+        run: |
+          echo "GitHub Actions job is running on server1!"
+          sleep 10
+          echo "Job completed successfully."
