@@ -1,0 +1,54 @@
+name: Self Hosted Parallel Execution
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parallel-tasks:
+    name: Run Three Parallel Tasks
+    runs-on: [self-hosted, Linux, X64]
+
+    steps:
+      - name: Execute Build, Test and Security in parallel
+        shell: bash
+        run: |
+          set -e
+
+          echo "Runner: $RUNNER_NAME"
+          echo "Host: $(hostname)"
+
+          build_task() {
+            echo "BUILD started: $(date)"
+            sleep 30
+            echo "BUILD completed: $(date)"
+          }
+
+          test_task() {
+            echo "TEST started: $(date)"
+            sleep 30
+            echo "TEST completed: $(date)"
+          }
+
+          security_task() {
+            echo "SECURITY started: $(date)"
+            sleep 30
+            echo "SECURITY completed: $(date)"
+          }
+
+          build_task &
+          BUILD_PID=$!
+
+          test_task &
+          TEST_PID=$!
+
+          security_task &
+          SECURITY_PID=$!
+
+          wait "$BUILD_PID"
+          wait "$TEST_PID"
+          wait "$SECURITY_PID"
+
+          echo "All three parallel tasks completed!"
