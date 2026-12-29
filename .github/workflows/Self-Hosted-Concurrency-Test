@@ -1,0 +1,20 @@
+name: Self Hosted Concurrency Test
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: server1-workflow
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: [self-hosted, Linux, X64]
+    steps:
+      - name: Test concurrency
+        run: |
+          echo "Workflow started"
+          echo "Runner: $RUNNER_NAME"
+          echo "Time: $(date)"
+          sleep 60
+          echo "Workflow completed"
