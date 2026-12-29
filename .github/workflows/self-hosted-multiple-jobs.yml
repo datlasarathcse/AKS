@@ -1,0 +1,47 @@
+name: Self Hosted Multiple Jobs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Job
+    runs-on: [self-hosted, Linux, X64]
+    steps:
+      - name: Build simulation
+        run: |
+          echo "===== BUILD JOB ====="
+          echo "Runner: $RUNNER_NAME"
+          echo "Host: $(hostname)"
+          echo "User: $(whoami)"
+          sleep 20
+          echo "Build completed"
+
+  test:
+    name: Test Job
+    runs-on: [self-hosted, Linux, X64]
+    needs: build
+    steps:
+      - name: Test simulation
+        run: |
+          echo "===== TEST JOB ====="
+          echo "Runner: $RUNNER_NAME"
+          echo "Host: $(hostname)"
+          sleep 20
+          echo "Tests passed"
+
+  security:
+    name: Security Scan Job
+    runs-on: [self-hosted, Linux, X64]
+    needs: test
+    steps:
+      - name: Security simulation
+        run: |
+          echo "===== SECURITY JOB ====="
+          echo "Runner: $RUNNER_NAME"
+          echo "Host: $(hostname)"
+          sleep 20
+          echo "Security scan completed"
