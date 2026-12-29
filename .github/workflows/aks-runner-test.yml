@@ -1,0 +1,68 @@
+
+name: AKS Self-Hosted Runner Test
+
+on:
+  workflow_dispatch:
+
+  push:
+    branches:
+      - main
+      - feature-test
+
+permissions:
+  contents: read
+
+jobs:
+  runner-validation:
+    name: Validate AKS Runner
+    runs-on: arc-runner-set
+
+    steps:
+      - name: Display runner information
+        run: |
+          echo "=================================="
+          echo "AKS SELF-HOSTED RUNNER TEST"
+          echo "=================================="
+          echo "Runner Name: $RUNNER_NAME"
+          echo "Runner OS: $RUNNER_OS"
+          echo "Runner Architecture: $RUNNER_ARCH"
+          echo "GitHub Repository: $GITHUB_REPOSITORY"
+          echo "GitHub Branch: $GITHUB_REF_NAME"
+
+      - name: Check operating system
+        run: |
+          echo "Operating System Details:"
+          cat /etc/os-release
+
+      - name: Check system resources
+        run: |
+          echo "CPU Information:"
+          nproc
+
+          echo "Memory Information:"
+          free -h
+
+          echo "Disk Information:"
+          df -h
+
+      - name: Check Kubernetes runner environment
+        run: |
+          echo "Hostname:"
+          hostname
+
+          echo "Current User:"
+          whoami
+
+          echo "Working Directory:"
+          pwd
+
+      - name: Test network connectivity
+        run: |
+          echo "Testing GitHub connectivity..."
+          curl -I --max-time 15 https://github.com
+
+      - name: Final result
+        run: |
+          echo "=================================="
+          echo "AKS RUNNER TEST PASSED"
+          echo "=================================="
