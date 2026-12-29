@@ -6,7 +6,7 @@ on:
 # Control concurrent workflow executions
 concurrency:
   group: server1-workflow
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 permissions:
   contents: read
