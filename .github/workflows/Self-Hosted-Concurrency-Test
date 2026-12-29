@@ -3,18 +3,113 @@ name: Self Hosted Concurrency Test
 on:
   workflow_dispatch:
 
+# Control concurrent workflow executions
 concurrency:
   group: server1-workflow
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
-  test:
+
+  runner-information:
+    name: Runner Information
     runs-on: [self-hosted, Linux, X64]
+
     steps:
-      - name: Test concurrency
+      - name: Display VM Information
         run: |
-          echo "Workflow started"
+          echo "=================================="
+          echo "SELF HOSTED RUNNER INFORMATION"
+          echo "=================================="
+          echo "Runner Name: $RUNNER_NAME"
+          echo "Hostname: $(hostname)"
+          echo "Username: $(whoami)"
+          echo "Operating System: $(uname -s)"
+          echo "CPU Cores: $(nproc)"
+          echo "Current Time: $(date)"
+          echo "=================================="
+
+  build:
+    name: Build Job
+    runs-on: [self-hosted, Linux, X64]
+    needs: runner-information
+
+    steps:
+      - name: Build Application
+        run: |
+          echo "=================================="
+          echo "BUILD JOB STARTED"
           echo "Runner: $RUNNER_NAME"
-          echo "Time: $(date)"
-          sleep 60
-          echo "Workflow completed"
+          echo "Start Time: $(date)"
+          sleep 20
+          echo "BUILD JOB COMPLETED"
+          echo "End Time: $(date)"
+          echo "=================================="
+
+  test:
+    name: Test Job
+    runs-on: [self-hosted, Linux, X64]
+    needs: build
+
+    steps:
+      - name: Test Application
+        run: |
+          echo "=================================="
+          echo "TEST JOB STARTED"
+          echo "Runner: $RUNNER_NAME"
+          echo "Start Time: $(date)"
+          sleep 20
+          echo "TEST JOB COMPLETED"
+          echo "End Time: $(date)"
+          echo "=================================="
+
+  security:
+    name: Security Scan Job
+    runs-on: [self-hosted, Linux, X64]
+    needs: test
+
+    steps:
+      - name: Security Scan
+        run: |
+          echo "=================================="
+          echo "SECURITY SCAN STARTED"
+          echo "Runner: $RUNNER_NAME"
+          echo "Start Time: $(date)"
+          sleep 20
+          echo "SECURITY SCAN COMPLETED"
+          echo "End Time: $(date)"
+          echo "=================================="
+
+  deployment:
+    name: Deployment Job
+    runs-on: [self-hosted, Linux, X64]
+    needs: security
+
+    steps:
+      - name: Deployment Simulation
+        run: |
+          echo "=================================="
+          echo "DEPLOYMENT STARTED"
+          echo "Runner: $RUNNER_NAME"
+          echo "Start Time: $(date)"
+          sleep 20
+          echo "DEPLOYMENT COMPLETED"
+          echo "End Time: $(date)"
+          echo "=================================="
+
+  final-status:
+    name: Final Pipeline Status
+    runs-on: [self-hosted, Linux, X64]
+    needs: deployment
+
+    steps:
+      - name: Display Final Result
+        run: |
+          echo "=================================="
+          echo "PIPELINE EXECUTION SUCCESSFUL"
+          echo "Runner: $RUNNER_NAME"
+          echo "Hostname: $(hostname)"
+          echo "Completion Time: $(date)"
+          echo "=================================="
