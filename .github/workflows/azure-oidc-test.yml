@@ -17,6 +17,17 @@ jobs:
         uses: actions/checkout@v4
       - name: Check runner environment
         run: |
+          cat /etc/os-release
+          echo "Current user:"
+          whoami
+          echo "User ID:"
+          id
+          echo "Azure CLI:"
+          command -v az || echo "Not installed"
+          echo "Sudo:"
+          command -v sudo || echo "Not installed"
+      - name: Check runner environment
+        run: |
           echo "Operating system:"
           cat /etc/os-release
           echo "Current user:"
