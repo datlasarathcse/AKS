@@ -1,4 +1,4 @@
-```yaml
+
 name: Azure OIDC Diagnostic Test
 
 on:
@@ -111,4 +111,3 @@ jobs:
             --output table
 
           echo "AKS cluster information retrieved successfully."
-```
