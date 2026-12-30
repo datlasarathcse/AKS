@@ -13,6 +13,15 @@ jobs:
     runs-on: arc-runner-set
 
     steps:
+      - name: Install Azure CLI
+        uses: elstudio/action-install-azure-cli@v1
+
+      - name: Verify Azure CLI
+        shell: bash
+        run: |
+          az version
+          echo "Azure CLI is installed."
+
       - name: Validate Azure credentials
         shell: bash
         env:
@@ -22,20 +31,9 @@ jobs:
         run: |
           set -euo pipefail
 
-          test -n "$CLIENT_ID" || {
-            echo "AZURE_CLIENT_ID is missing"
-            exit 1
-          }
-
-          test -n "$TENANT_ID" || {
-            echo "AZURE_TENANT_ID is missing"
-            exit 1
-          }
-
-          test -n "$SUBSCRIPTION_ID" || {
-            echo "AZURE_SUBSCRIPTION_ID is missing"
-            exit 1
-          }
+          test -n "$CLIENT_ID"
+          test -n "$TENANT_ID"
+          test -n "$SUBSCRIPTION_ID"
 
           echo "All Azure credentials are available."
 
@@ -47,6 +45,7 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Verify Azure account
+        shell: bash
         run: |
           az account show \
             --query "{Subscription:name, TenantId:tenantId}" \
