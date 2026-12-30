@@ -1,4 +1,4 @@
-
+```yaml
 name: Azure OIDC Diagnostic Test
 
 on:
@@ -10,50 +10,34 @@ permissions:
 
 jobs:
   azure-oidc-test:
+    name: Azure OIDC Authentication on ARC
     runs-on: arc-runner-set
 
     steps:
+      # Step 1: Checkout repository
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      # Step 2: Check runner environment
       - name: Check runner environment
-        run: |
-          cat /etc/os-release
-          echo "Current user:"
-          whoami
-          echo "User ID:"
-          id
-          echo "Azure CLI:"
-          command -v az || echo "Not installed"
-          echo "Sudo:"
-          command -v sudo || echo "Not installed"
-      - name: Check runner environment
-        run: |
-          echo "OS information:"
-          cat /etc/os-release
-
-          echo "Current user:"
-          whoami
-
-          echo "User ID:"
-          id
-
-          echo "Azure CLI:"
-          command -v az || echo "Azure CLI not installed"
-
-          echo "Sudo:"
-          command -v sudo || echo "Sudo not installed"
-      - name: Check runner environment
+        shell: bash
         run: |
           echo "Operating system:"
           cat /etc/os-release
+
           echo "Current user:"
           whoami
+
           echo "User details:"
           id
-          echo "Azure CLI:"
+
+          echo "Azure CLI before installation:"
           command -v az || echo "Azure CLI not installed"
+
           echo "Sudo:"
           command -v sudo || echo "Sudo not installed"
+
+      # Step 3: Validate Azure secrets
       - name: Validate Azure credentials
         shell: bash
         env:
@@ -61,26 +45,70 @@ jobs:
           TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
         run: |
-          if [ -z "$CLIENT_ID" ]; then
-            echo "AZURE_CLIENT_ID is MISSING"
-            exit 1
-          fi
+          set -euo pipefail
 
-          if [ -z "$TENANT_ID" ]; then
-            echo "AZURE_TENANT_ID is MISSING"
+          test -n "$CLIENT_ID" || {
+            echo "AZURE_CLIENT_ID is missing"
             exit 1
-          fi
+          }
 
-          if [ -z "$SUBSCRIPTION_ID" ]; then
-            echo "AZURE_SUBSCRIPTION_ID is MISSING"
+          test -n "$TENANT_ID" || {
+            echo "AZURE_TENANT_ID is missing"
             exit 1
-          fi
+          }
+
+          test -n "$SUBSCRIPTION_ID" || {
+            echo "AZURE_SUBSCRIPTION_ID is missing"
+            exit 1
+          }
 
           echo "All three Azure secrets are available."
 
+      # Step 4: Install Azure CLI on the ARC runner
+      - name: Install Azure CLI
+        uses: elstudio/action-install-azure-cli@v1
+
+      # Step 5: Verify Azure CLI
+      - name: Verify Azure CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v az
+          az version
+          echo "Azure CLI installed successfully."
+
+      # Step 6: Authenticate using GitHub OIDC
       - name: Login to Azure using OIDC
         uses: azure/login@v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          enable-AzPSSession: false
+
+      # Step 7: Verify Azure authentication
+      - name: Verify Azure account
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          az account show \
+            --query "{Subscription:name, SubscriptionId:id, TenantId:tenantId}" \
+            --output table
+
+          echo "Azure OIDC authentication successful."
+
+      # Step 8: Verify AKS cluster access
+      - name: Verify AKS cluster
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          az aks show \
+            --resource-group sarath-lab \
+            --name Lab \
+            --query "{Name:name, State:provisioningState, KubernetesVersion:kubernetesVersion}" \
+            --output table
+
+          echo "AKS cluster information retrieved successfully."
+```
