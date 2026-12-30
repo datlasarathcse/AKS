@@ -15,7 +15,18 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
+      - name: Check runner environment
+        run: |
+          echo "Operating system:"
+          cat /etc/os-release
+          echo "Current user:"
+          whoami
+          echo "User details:"
+          id
+          echo "Azure CLI:"
+          command -v az || echo "Azure CLI not installed"
+          echo "Sudo:"
+          command -v sudo || echo "Sudo not installed"
       - name: Validate Azure credentials
         shell: bash
         env:
