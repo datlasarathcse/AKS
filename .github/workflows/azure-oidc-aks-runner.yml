@@ -1,0 +1,55 @@
+name: Azure OIDC Authentication Test - AKS Runner
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  azure-oidc-test:
+    name: Authenticate to Azure
+    runs-on: arc-runner-set
+
+    steps:
+      - name: Validate Azure credentials
+        shell: bash
+        env:
+          CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          set -euo pipefail
+
+          test -n "$CLIENT_ID" || {
+            echo "AZURE_CLIENT_ID is missing"
+            exit 1
+          }
+
+          test -n "$TENANT_ID" || {
+            echo "AZURE_TENANT_ID is missing"
+            exit 1
+          }
+
+          test -n "$SUBSCRIPTION_ID" || {
+            echo "AZURE_SUBSCRIPTION_ID is missing"
+            exit 1
+          }
+
+          echo "All Azure credentials are available."
+
+      - name: Login to Azure using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Verify Azure account
+        run: |
+          az account show \
+            --query "{Subscription:name, TenantId:tenantId}" \
+            --output table
+
+          echo "Azure OIDC authentication successful."
