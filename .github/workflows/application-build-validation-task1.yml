@@ -1,0 +1,86 @@
+
+name: Application Build and Validation Pipeline
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  build-and-test:
+    name: Build and Validate Python Application
+    runs-on: ubuntu-latest
+
+    steps:
+
+      # Step 1: Checkout source code
+      - name: Checkout Application Code
+        uses: actions/checkout@v4
+
+      # Step 2: Install Python
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      # Step 3: Install dependencies
+      - name: Install Application Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest
+
+      # Step 4: Execute unit tests
+      - name: Run Unit Tests
+        run: |
+          pytest -v
+
+      # Step 5: Build application
+      - name: Build Application
+        run: |
+          mkdir -p build
+          python -m compileall -q src
+          cp -r src build/
+          cp requirements.txt build/
+          echo "Application build completed successfully"
+
+      # Step 6: Upload build artifact
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-application-build
+          path: build/
+          retention-days: 7
+
+      # Step 7: Success message
+      - name: Display Success Message
+        if: success()
+        run: |
+          echo "Application validation completed successfully!"
+          echo "Unit tests passed."
+          echo "Application build completed."
+          echo "Build artifact uploaded."
+
+      # Step 8: Failure message
+      - name: Display Failure Message
+        if: failure()
+        run: |
+          echo "Application build or validation failed!"
+          echo "Please check the failed workflow step."
+
+      # Step 9: Workflow execution summary
+      - name: Generate Workflow Summary
+        if: always()
+        run: |
+          echo "# Application Build and Validation Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Details | Result |" >> $GITHUB_STEP_SUMMARY
+          echo "|---|---|" >> $GITHUB_STEP_SUMMARY
+          echo "| Repository | $GITHUB_REPOSITORY |" >> $GITHUB_STEP_SUMMARY
+          echo "| Branch | $GITHUB_REF_NAME |" >> $GITHUB_STEP_SUMMARY
+          echo "| Workflow | $GITHUB_WORKFLOW |" >> $GITHUB_STEP_SUMMARY
+          echo "| Execution Status | ${{ job.status }} |" >> $GITHUB_STEP_SUMMARY
